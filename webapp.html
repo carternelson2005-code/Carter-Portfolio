@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="Asteroid Run, a browser-based spaceship survival game.">
+    <title>Asteroid Run | Carter Nelson</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            --ink: #f5f8ff;
+            --muted: #aab8d8;
+            --cyan: #65e9ff;
+            --violet: #9878ff;
+            --panel: rgba(8, 14, 35, .72);
+            --line: rgba(166, 202, 255, .2);
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+
+        body {
+            color: var(--ink);
+            background: #02040d;
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+
+        button, a { font: inherit; }
+
+        .game-shell {
+            position: relative;
+            width: 100%;
+            height: 100svh;
+            min-height: 520px;
+            isolation: isolate;
+            background: radial-gradient(circle at 50% 20%, #14254e, #030611 62%);
+        }
+
+        canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+
+        .topbar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 3;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 20px;
+            padding: 18px clamp(16px, 4vw, 42px);
+            background: linear-gradient(rgba(2, 5, 15, .88), transparent);
+            pointer-events: none;
+        }
+
+        .brand-group, .actions { pointer-events: auto; }
+        .brand { margin: 0; font-size: clamp(1rem, 2vw, 1.25rem); font-weight: 900; letter-spacing: .13em; text-transform: uppercase; }
+        .brand span { color: var(--cyan); }
+        .mission { margin: 4px 0 0; color: var(--muted); font-size: .78rem; }
+
+        .hud {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: clamp(16px, 4vw, 46px);
+            padding: 10px 22px;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: var(--panel);
+            box-shadow: 0 14px 36px rgba(0, 0, 0, .24);
+            backdrop-filter: blur(12px);
+        }
+
+        .metric { min-width: 70px; text-align: center; }
+        .metric-label { display: block; color: var(--muted); font-size: .68rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+        .metric-value { display: block; margin-top: 2px; font-size: 1.05rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+
+        .actions { display: flex; justify-content: flex-end; gap: 9px; }
+        .utility {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 42px;
+            padding: 0 15px;
+            color: var(--ink);
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: rgba(8, 14, 35, .68);
+            text-decoration: none;
+            font-size: .8rem;
+            font-weight: 800;
+            cursor: pointer;
+            backdrop-filter: blur(12px);
+        }
+
+        .utility:hover, .utility:focus-visible { border-color: var(--cyan); outline: none; }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 5;
+            display: grid;
+            place-items: center;
+            padding: 24px;
+            background: radial-gradient(circle at 50% 38%, rgba(50, 74, 142, .32), rgba(2, 4, 13, .86));
+            transition: opacity .25s ease, visibility .25s ease;
+        }
+
+        .overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+        .mission-card {
+            width: min(570px, 100%);
+            padding: clamp(28px, 6vw, 50px);
+            text-align: center;
+            border: 1px solid var(--line);
+            border-radius: 28px;
+            background: rgba(6, 11, 29, .87);
+            box-shadow: 0 30px 90px rgba(0, 0, 0, .55), inset 0 1px rgba(255, 255, 255, .06);
+            backdrop-filter: blur(18px);
+        }
+
+        .kicker { margin: 0 0 10px; color: var(--cyan); font-size: .76rem; font-weight: 900; letter-spacing: .18em; text-transform: uppercase; }
+        .mission-card h1 { margin: 0; font-size: clamp(2.6rem, 9vw, 5.1rem); line-height: .95; letter-spacing: -.06em; }
+        .mission-card > p:not(.kicker) { max-width: 450px; margin: 20px auto; color: var(--muted); line-height: 1.65; }
+
+        .instructions {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin: 26px 0;
+        }
+
+        .instruction {
+            padding: 13px 8px;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: rgba(255, 255, 255, .035);
+        }
+
+        .instruction strong { display: block; color: var(--ink); font-size: .8rem; }
+        .instruction span { display: block; margin-top: 3px; color: var(--muted); font-size: .72rem; }
+
+        .primary-button {
+            min-width: 190px;
+            padding: 14px 24px;
+            color: #031018;
+            border: 0;
+            border-radius: 999px;
+            background: linear-gradient(135deg, var(--cyan), #b7f6ff);
+            box-shadow: 0 12px 34px rgba(101, 233, 255, .26);
+            font-weight: 950;
+            letter-spacing: .04em;
+            cursor: pointer;
+        }
+
+        .primary-button:hover, .primary-button:focus-visible { filter: brightness(1.08); transform: translateY(-2px); outline: none; }
+
+        .sector-banner {
+            position: absolute;
+            top: 23%;
+            left: 50%;
+            z-index: 2;
+            padding: 10px 20px;
+            color: var(--cyan);
+            border: 1px solid rgba(101, 233, 255, .35);
+            border-radius: 999px;
+            background: rgba(4, 11, 27, .7);
+            font-size: .82rem;
+            font-weight: 900;
+            letter-spacing: .18em;
+            text-transform: uppercase;
+            opacity: 0;
+            transform: translate(-50%, 10px);
+            transition: opacity .22s ease, transform .22s ease;
+            pointer-events: none;
+        }
+
+        .sector-banner.show { opacity: 1; transform: translate(-50%, 0); }
+
+        .mobile-controls {
+            position: absolute;
+            left: 50%;
+            bottom: 20px;
+            z-index: 4;
+            display: none;
+            gap: 14px;
+            transform: translateX(-50%);
+        }
+
+        .move-button {
+            width: 112px;
+            height: 56px;
+            color: var(--ink);
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            background: rgba(8, 14, 35, .68);
+            font-size: .78rem;
+            font-weight: 900;
+            letter-spacing: .1em;
+            touch-action: none;
+            backdrop-filter: blur(12px);
+        }
+
+        .move-button:active { border-color: var(--cyan); background: rgba(101, 233, 255, .16); }
+
+        .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+        @media (max-width: 760px) {
+            .topbar { grid-template-columns: 1fr auto; align-items: start; }
+            .hud { grid-column: 1 / -1; grid-row: 2; width: 100%; justify-content: space-around; padding: 8px 12px; }
+            .mission { display: none; }
+            .mobile-controls { display: flex; }
+            .actions .utility:first-child { display: none; }
+        }
+
+        @media (max-width: 460px) {
+            .topbar { padding: 12px; }
+            .utility { min-height: 38px; padding: 0 12px; }
+            .instructions { grid-template-columns: 1fr; }
+            .instruction { padding: 9px; }
+            .mission-card { padding: 25px 20px; border-radius: 22px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; }
+        }
+    </style>
+</head>
+<body>
+    <main class="game-shell">
+        <canvas id="game" aria-label="Asteroid Run game area. Move the spaceship left and right to avoid asteroids.">Your browser does not support the canvas element.</canvas>
+
+        <header class="topbar">
+            <div class="brand-group">
+                <p class="brand">Asteroid <span>Run</span></p>
+                <p class="mission">Survive the field. Reach the next sector.</p>
+            </div>
+
+            <div class="hud" aria-label="Game statistics">
+                <div class="metric"><span class="metric-label">Distance</span><span class="metric-value" id="distance">0 km</span></div>
+                <div class="metric"><span class="metric-label">Sector</span><span class="metric-value" id="sector">1</span></div>
+                <div class="metric"><span class="metric-label">Best</span><span class="metric-value" id="best">0 km</span></div>
+            </div>
+
+            <div class="actions">
+                <a class="utility" href="fromscratch.html">F1 Guide</a>
+                <button class="utility" id="pause" type="button">Pause</button>
+            </div>
+        </header>
+
+        <div class="sector-banner" id="sector-banner" aria-live="polite">Sector 2 reached</div>
+
+        <div class="overlay" id="overlay">
+            <section class="mission-card" aria-labelledby="game-title">
+                <p class="kicker" id="overlay-kicker">Flight briefing</p>
+                <h1 id="game-title">Asteroid Run</h1>
+                <p id="overlay-copy">Pilot your ship through the asteroid field. Every sector is faster and more crowded than the last.</p>
+                <div class="instructions">
+                    <div class="instruction"><strong>A / D or arrow keys</strong><span>Steer the ship</span></div>
+                    <div class="instruction"><strong>Mouse or touch</strong><span>Drag to steer</span></div>
+                    <div class="instruction"><strong>P key</strong><span>Pause flight</span></div>
+                </div>
+                <button class="primary-button" id="start" type="button">Begin mission</button>
+            </section>
+        </div>
+
+        <div class="mobile-controls" aria-label="Touch controls">
+            <button class="move-button" id="left" type="button">LEFT</button>
+            <button class="move-button" id="right" type="button">RIGHT</button>
+        </div>
+
+        <p class="sr-only" id="game-status" aria-live="polite">Game ready.</p>
+    </main>
+
+    <script>
+        const canvas = document.querySelector("#game");
+        const ctx = canvas.getContext("2d");
+        const overlay = document.querySelector("#overlay");
+        const startButton = document.querySelector("#start");
+        const pauseButton = document.querySelector("#pause");
+        const distanceElement = document.querySelector("#distance");
+        const sectorElement = document.querySelector("#sector");
+        const bestElement = document.querySelector("#best");
+        const statusElement = document.querySelector("#game-status");
+        const titleElement = document.querySelector("#game-title");
+        const kickerElement = document.querySelector("#overlay-kicker");
+        const copyElement = document.querySelector("#overlay-copy");
+        const sectorBanner = document.querySelector("#sector-banner");
+
+        let width = 0;
+        let height = 0;
+        let lastTime = performance.now();
+        let state = "ready";
+        let distance = 0;
+        let sector = 1;
+        let spawnTimer = 0;
+        let bannerTimer = 0;
+        let bestDistance = readBest();
+        let pointerActive = false;
+
+        const ship = { x: 0, y: 0, radius: 18, speed: 430, targetX: null };
+        const keys = { left: false, right: false };
+        const stars = [];
+        const asteroids = [];
+        const particles = [];
+
+        bestElement.textContent = `${bestDistance} km`;
+
+        function readBest() {
+            try { return Number(localStorage.getItem("asteroid-run-best")) || 0; }
+            catch (error) { return 0; }
+        }
+
+        function saveBest(value) {
+            try { localStorage.setItem("asteroid-run-best", String(value)); }
+            catch (error) { /* The game still works when storage is unavailable. */ }
+        }
+
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ship.x = Math.min(Math.max(ship.x || width / 2, 32), width - 32);
+            ship.y = height - (width < 760 ? 118 : 78);
+            createStars();
+        }
+
+        function createStars() {
+            stars.length = 0;
+            const count = Math.min(190, Math.max(80, Math.round((width * height) / 8500)));
+            for (let i = 0; i < count; i += 1) {
+                stars.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    size: Math.random() * 1.8 + .3,
+                    speed: Math.random() * 65 + 22,
+                    alpha: Math.random() * .65 + .25
+                });
+            }
+        }
+
+        function startGame() {
+            if (state === "paused") {
+                state = "running";
+                overlay.classList.add("hidden");
+                pauseButton.textContent = "Pause";
+                statusElement.textContent = "Flight resumed.";
+                lastTime = performance.now();
+                return;
+            }
+
+            distance = 0;
+            sector = 1;
+            spawnTimer = .7;
+            bannerTimer = 0;
+            asteroids.length = 0;
+            particles.length = 0;
+            ship.x = width / 2;
+            ship.targetX = null;
+            updateHud();
+            state = "running";
+            overlay.classList.add("hidden");
+            pauseButton.textContent = "Pause";
+            statusElement.textContent = "Mission started. Sector 1.";
+            lastTime = performance.now();
+        }
+
+        function togglePause() {
+            if (state === "running") {
+                state = "paused";
+                showOverlay("Flight paused", "Your position is holding. Resume when you are ready to continue through the field.", "Resume flight", "Mission paused");
+                pauseButton.textContent = "Resume";
+                statusElement.textContent = "Game paused.";
+            } else if (state === "paused") {
+                startGame();
+            }
+        }
+
+        function showOverlay(title, copy, buttonText, kicker) {
+            titleElement.textContent = title;
+            copyElement.textContent = copy;
+            startButton.textContent = buttonText;
+            kickerElement.textContent = kicker;
+            overlay.classList.remove("hidden");
+        }
+
+        function endGame() {
+            state = "gameover";
+            createExplosion(ship.x, ship.y, 34, "#65e9ff");
+            const finalDistance = Math.floor(distance);
+            if (finalDistance > bestDistance) {
+                bestDistance = finalDistance;
+                bestElement.textContent = `${bestDistance} km`;
+                saveBest(bestDistance);
+            }
+            showOverlay("Mission ended", `You reached sector ${sector} and traveled ${finalDistance} km. Your best distance is ${bestDistance} km.`, "Fly again", "Asteroid impact");
+            statusElement.textContent = `Mission ended at ${finalDistance} kilometers in sector ${sector}.`;
+        }
+
+        function spawnAsteroid() {
+            const radius = Math.random() * 24 + 19;
+            const margin = radius + 8;
+            const asteroid = {
+                x: margin + Math.random() * Math.max(1, width - margin * 2),
+                y: -radius - 12,
+                radius,
+                speed: 165 + sector * 24 + Math.random() * 85,
+                rotation: Math.random() * Math.PI * 2,
+                spin: (Math.random() - .5) * 1.2,
+                points: [],
+                craters: []
+            };
+
+            const pointCount = 10;
+            for (let i = 0; i < pointCount; i += 1) asteroid.points.push(.78 + Math.random() * .28);
+            for (let i = 0; i < 3; i += 1) {
+                asteroid.craters.push({
+                    x: (Math.random() - .5) * radius * .9,
+                    y: (Math.random() - .5) * radius * .9,
+                    r: radius * (Math.random() * .12 + .08)
+                });
+            }
+            asteroids.push(asteroid);
+        }
+
+        function update(dt) {
+            const starMultiplier = state === "running" ? 1 + sector * .08 : .18;
+            stars.forEach((star) => {
+                star.y += star.speed * starMultiplier * dt;
+                if (star.y > height + 4) { star.y = -4; star.x = Math.random() * width; }
+            });
+
+            updateParticles(dt);
+            if (state !== "running") return;
+
+            const direction = Number(keys.right) - Number(keys.left);
+            if (direction !== 0) {
+                ship.targetX = null;
+                ship.x += direction * ship.speed * dt;
+            } else if (ship.targetX !== null) {
+                const difference = ship.targetX - ship.x;
+                ship.x += difference * Math.min(1, dt * 11);
+            }
+            ship.x = Math.max(ship.radius + 8, Math.min(width - ship.radius - 8, ship.x));
+
+            distance += dt * (48 + sector * 3);
+            const nextSector = Math.floor(distance / 500) + 1;
+            if (nextSector !== sector) {
+                sector = nextSector;
+                sectorBanner.textContent = `Sector ${sector} reached`;
+                sectorBanner.classList.add("show");
+                bannerTimer = 1.8;
+                statusElement.textContent = `Sector ${sector} reached. Asteroids are accelerating.`;
+            }
+
+            if (bannerTimer > 0) {
+                bannerTimer -= dt;
+                if (bannerTimer <= 0) sectorBanner.classList.remove("show");
+            }
+
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+                spawnAsteroid();
+                if (sector >= 3 && Math.random() < Math.min(.34, sector * .045)) spawnAsteroid();
+                spawnTimer = Math.max(.28, .92 - sector * .055) * (.82 + Math.random() * .38);
+            }
+
+            for (let i = asteroids.length - 1; i >= 0; i -= 1) {
+                const asteroid = asteroids[i];
+                asteroid.y += asteroid.speed * dt;
+                asteroid.rotation += asteroid.spin * dt;
+                if (asteroid.y - asteroid.radius > height) {
+                    asteroids.splice(i, 1);
+                    continue;
+                }
+
+                const dx = ship.x - asteroid.x;
+                const dy = ship.y - asteroid.y;
+                const collisionDistance = ship.radius + asteroid.radius * .76;
+                if (dx * dx + dy * dy < collisionDistance * collisionDistance) {
+                    endGame();
+                    break;
+                }
+            }
+            updateHud();
+        }
+
+        function updateHud() {
+            distanceElement.textContent = `${Math.floor(distance)} km`;
+            sectorElement.textContent = String(sector);
+        }
+
+        function createExplosion(x, y, count, color) {
+            for (let i = 0; i < count; i += 1) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 210 + 55;
+                particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: Math.random() * .7 + .45, size: Math.random() * 4 + 1, color });
+            }
+        }
+
+        function updateParticles(dt) {
+            for (let i = particles.length - 1; i >= 0; i -= 1) {
+                const particle = particles[i];
+                particle.x += particle.vx * dt;
+                particle.y += particle.vy * dt;
+                particle.vx *= .985;
+                particle.vy *= .985;
+                particle.life -= dt;
+                if (particle.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function draw() {
+            const background = ctx.createLinearGradient(0, 0, 0, height);
+            background.addColorStop(0, "#101c42");
+            background.addColorStop(.48, "#070d23");
+            background.addColorStop(1, "#02040d");
+            ctx.fillStyle = background;
+            ctx.fillRect(0, 0, width, height);
+
+            const glow = ctx.createRadialGradient(width * .5, height * .28, 0, width * .5, height * .28, width * .6);
+            glow.addColorStop(0, "rgba(77, 82, 180, .19)");
+            glow.addColorStop(1, "rgba(7, 10, 28, 0)");
+            ctx.fillStyle = glow;
+            ctx.fillRect(0, 0, width, height);
+
+            stars.forEach((star) => {
+                ctx.globalAlpha = star.alpha;
+                ctx.fillStyle = "#dcecff";
+                ctx.fillRect(star.x, star.y, star.size, star.size * (state === "running" ? 2.3 : 1));
+            });
+            ctx.globalAlpha = 1;
+
+            asteroids.forEach(drawAsteroid);
+            if (state !== "gameover") drawShip();
+
+            particles.forEach((particle) => {
+                ctx.globalAlpha = Math.min(1, particle.life * 1.5);
+                ctx.fillStyle = particle.color;
+                ctx.beginPath();
+                ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+        }
+
+        function drawShip() {
+            ctx.save();
+            ctx.translate(ship.x, ship.y);
+            ctx.shadowColor = "rgba(101, 233, 255, .9)";
+            ctx.shadowBlur = 20;
+
+            const flameLength = state === "running" ? 19 + Math.random() * 9 : 10;
+            const flame = ctx.createLinearGradient(0, 14, 0, 14 + flameLength);
+            flame.addColorStop(0, "#f7fbff");
+            flame.addColorStop(.35, "#65e9ff");
+            flame.addColorStop(1, "rgba(152, 120, 255, 0)");
+            ctx.fillStyle = flame;
+            ctx.beginPath();
+            ctx.moveTo(-7, 13);
+            ctx.lineTo(0, 14 + flameLength);
+            ctx.lineTo(7, 13);
+            ctx.closePath();
+            ctx.fill();
+
+            const body = ctx.createLinearGradient(-18, 0, 18, 0);
+            body.addColorStop(0, "#6578ae");
+            body.addColorStop(.5, "#f4f8ff");
+            body.addColorStop(1, "#6877a8");
+            ctx.fillStyle = body;
+            ctx.beginPath();
+            ctx.moveTo(0, -28);
+            ctx.lineTo(21, 17);
+            ctx.lineTo(7, 12);
+            ctx.lineTo(0, 17);
+            ctx.lineTo(-7, 12);
+            ctx.lineTo(-21, 17);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.shadowBlur = 8;
+            ctx.fillStyle = "#52dff8";
+            ctx.beginPath();
+            ctx.ellipse(0, -5, 6, 11, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawAsteroid(asteroid) {
+            ctx.save();
+            ctx.translate(asteroid.x, asteroid.y);
+            ctx.rotate(asteroid.rotation);
+            ctx.shadowColor = "rgba(0, 0, 0, .55)";
+            ctx.shadowBlur = 14;
+
+            const rock = ctx.createRadialGradient(-asteroid.radius * .25, -asteroid.radius * .28, 2, 0, 0, asteroid.radius * 1.1);
+            rock.addColorStop(0, "#a49691");
+            rock.addColorStop(.48, "#625c67");
+            rock.addColorStop(1, "#2d2b38");
+            ctx.fillStyle = rock;
+            ctx.beginPath();
+            asteroid.points.forEach((amount, index) => {
+                const angle = (index / asteroid.points.length) * Math.PI * 2;
+                const radius = asteroid.radius * amount;
+                const x = Math.cos(angle) * radius;
+                const y = Math.sin(angle) * radius;
+                if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+            asteroid.craters.forEach((crater) => {
+                ctx.fillStyle = "rgba(25, 23, 32, .42)";
+                ctx.beginPath();
+                ctx.arc(crater.x, crater.y, crater.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = "rgba(210, 195, 190, .16)";
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            });
+            ctx.restore();
+        }
+
+        function animationLoop(now) {
+            const dt = Math.min((now - lastTime) / 1000, .034);
+            lastTime = now;
+            update(dt);
+            draw();
+            requestAnimationFrame(animationLoop);
+        }
+
+        function setPointerTarget(event) {
+            if (state !== "running") return;
+            const rect = canvas.getBoundingClientRect();
+            ship.targetX = event.clientX - rect.left;
+        }
+
+        function bindMoveButton(selector, direction) {
+            const button = document.querySelector(selector);
+            const activate = (event) => { event.preventDefault(); keys[direction] = true; ship.targetX = null; };
+            const deactivate = (event) => { event.preventDefault(); keys[direction] = false; };
+            button.addEventListener("pointerdown", activate);
+            button.addEventListener("pointerup", deactivate);
+            button.addEventListener("pointercancel", deactivate);
+            button.addEventListener("pointerleave", deactivate);
+        }
+
+        window.addEventListener("resize", resizeCanvas);
+        window.addEventListener("keydown", (event) => {
+            if (["ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
+            if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") keys.left = true;
+            if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") keys.right = true;
+            if (event.key.toLowerCase() === "p") togglePause();
+            if ((event.key === "Enter" || event.key === " ") && (state === "ready" || state === "gameover")) startGame();
+        });
+        window.addEventListener("keyup", (event) => {
+            if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") keys.left = false;
+            if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") keys.right = false;
+        });
+
+        canvas.addEventListener("pointerdown", (event) => { pointerActive = true; canvas.setPointerCapture(event.pointerId); setPointerTarget(event); });
+        canvas.addEventListener("pointermove", (event) => { if (pointerActive) setPointerTarget(event); });
+        canvas.addEventListener("pointerup", () => { pointerActive = false; });
+        canvas.addEventListener("pointercancel", () => { pointerActive = false; });
+
+        startButton.addEventListener("click", startGame);
+        pauseButton.addEventListener("click", togglePause);
+        bindMoveButton("#left", "left");
+        bindMoveButton("#right", "right");
+
+        resizeCanvas();
+        requestAnimationFrame(animationLoop);
+    </script>
+</body>
+</html>
